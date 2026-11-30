@@ -960,7 +960,7 @@
 // ================== KONFIGURASI ==================
 // URL Web App Apps Script YANG SAMA dengan Jeda Rider/Admin (satu backend).
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbys_3TssKzKvycmsQqI8MHg12aqUnFUpuTl8ZACXAyUrK5mnWNsaC1bmbMd1Tt8GhTl/exec";
-const APP_VERSION = "2026-11-25-outstanding-v40";
+const APP_VERSION = "2026-11-30-hapus-transaksi-v41";
 document.getElementById("appVersionLabel").textContent = APP_VERSION;
 // ==================================================
 
@@ -1645,7 +1645,10 @@ function renderBelumDibayar(list){
             <div class="meta">${t.penjual} · ${t.jumlahItem} item${t.discount > 0 && st.bayar !== "Gratis" ? ` · diskon ${formatRupiah(t.discount)}` : ''}</div>
           </div>
           <div style="display:flex; flex-direction:column; gap:6px;">
-            <button class="icon-btn editPoBtn" style="font-size:11px;">Edit</button>
+            <div style="display:flex; gap:6px;">
+              <button class="icon-btn editPoBtn" style="font-size:11px; flex:1;">Edit</button>
+              <button class="icon-btn hapusTrxBtn" style="font-size:11px; color:#B3261E;" title="Hapus transaksi">🗑 Hapus</button>
+            </div>
             ${st.produk !== "Sudah Diterima" ? '<button class="icon-btn markDeliveredBtn" style="font-size:11px;">Tandai Sudah Diterima</button>' : ''}
             ${st.bayar === "Belum Dibayar" ? '<button class="ok-btn markPaidBtn">Tandai Sudah Bayar</button>' : ''}
           </div>
@@ -1660,6 +1663,24 @@ function renderBelumDibayar(list){
       e.stopPropagation();
       const row = btn.closest(".bill-item");
       enterEditMode(row.dataset.id);
+    });
+  });
+  container.querySelectorAll(".hapusTrxBtn").forEach(btn => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const id = btn.closest(".bill-item").dataset.id;
+      const t = allTransaksiCache.find(x => x.idTransaksi === id) || {};
+      const tgl = t.tanggal ? new Date(t.tanggal + "T00:00:00").toLocaleDateString("id-ID", { day:"numeric", month:"short", year:"numeric" }) : "";
+      if(!confirm(`Hapus transaksi ini?\n\n${t.customer || "(tanpa nama)"} · ${tgl}\n${formatRupiah(t.total || 0)} · ${t.jumlahItem || 0} item\n\nData akan hilang dari laporan. Salinannya disimpan di sheet "Penjualan Owner Terhapus".`)) return;
+      btn.disabled = true; btn.textContent = "Menghapus...";
+      try{
+        await apiPost({ action: "hapusTransaksiOwner", transaksiId: id });
+        allTransaksiCache = allTransaksiCache.filter(x => x.idTransaksi !== id);
+        applyInquiryFilter();
+      }catch(err){
+        btn.disabled = false; btn.textContent = "Gagal, coba lagi";
+        alert("Gagal menghapus: " + err.message);
+      }
     });
   });
   container.querySelectorAll(".markDeliveredBtn").forEach(btn => {
