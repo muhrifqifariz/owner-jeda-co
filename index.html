@@ -960,7 +960,7 @@
 // ================== KONFIGURASI ==================
 // URL Web App Apps Script YANG SAMA dengan Jeda Rider/Admin (satu backend).
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbys_3TssKzKvycmsQqI8MHg12aqUnFUpuTl8ZACXAyUrK5mnWNsaC1bmbMd1Tt8GhTl/exec";
-const APP_VERSION = "2026-11-30-hapus-transaksi-v41";
+const APP_VERSION = "2026-12-05-ringkas-setoran-v42";
 document.getElementById("appVersionLabel").textContent = APP_VERSION;
 // ==================================================
 
@@ -2138,7 +2138,9 @@ function renderSlipGaji(g){
   const penyesuaianCupCookies = hrPenyesuaianList.filter(p => p.jenis === "CupCookies");
   const totalPenyesuaian = penyesuaianUang.reduce((sum, p) => sum + (p.tipe === "Tambahan" ? p.jumlah : -p.jumlah), 0);
   const dibayarBulanan = g.gajiDasar + g.bonusBulanan + totalPenyesuaian;
-  const penyesuaianLinesHtml = penyesuaianUang.map(p => {
+  const ringkasSetoran = ringkasSelisihSetoran(penyesuaianUang);
+  const penyesuaianLinesHtml = (ringkasSetoran ? barisRingkasSetoran(ringkasSetoran, false) : "") +
+    penyesuaianUang.filter(p => !String(p.id || "").startsWith("ceksetoran:")).map(p => {
     const tanda = p.tipe === "Tambahan" ? "+" : "-";
     const warna = p.tipe === "Tambahan" ? "var(--ok)" : "var(--danger)";
     return `<div class="receipt-line"><span>${p.keterangan || p.tipe} <span style="font-size:11px; color:${warna};">(${p.tipe})</span></span><span class="val">${tanda}${formatRupiah(p.jumlah)}</span></div>`;
@@ -2182,6 +2184,20 @@ function renderSlipGaji(g){
   renderPenyesuaian();
 }
 
+// Penyesuaian dari Jeda Admin "Cek Setoran" (ID "ceksetoran:...") diringkas jadi 1 baris.
+function ringkasSelisihSetoran(list){
+  const cek = list.filter(p => String(p.id || "").startsWith("ceksetoran:"));
+  if(!cek.length) return null;
+  const nilai = p => p.tipe === "Tambahan" ? p.jumlah : -p.jumlah;
+  return { total: cek.reduce((s, p) => s + nilai(p), 0), jumlah: cek.length,
+    kurang: cek.filter(p => p.tipe !== "Tambahan").length, lebih: cek.filter(p => p.tipe === "Tambahan").length };
+}
+function barisRingkasSetoran(r, denganInfo){
+  const tanda = r.total < 0 ? "-" : "+", warna = r.total < 0 ? "var(--danger)" : "var(--ok)";
+  const rinci = [r.kurang ? r.kurang + "× kurang" : "", r.lebih ? r.lebih + "× lebih" : ""].filter(Boolean).join(", ");
+  return `<div class="receipt-line"><span>Selisih setoran harian <span style="font-size:11px; color:${warna};">(${rinci})</span>${denganInfo ? '<br><span style="font-size:11px; color:var(--ink-soft);">Diatur dari Jeda Admin → Cek Setoran</span>' : ""}</span><span class="val">${tanda}${formatRupiah(Math.abs(r.total))}</span></div>`;
+}
+
 // ---- Penyesuaian Tambahan (Tambahan/Potongan di luar gaji standar) ----
 function renderPenyesuaian(){
   const wrap = $("hrPenyesuaianCard");
@@ -2191,7 +2207,9 @@ function renderPenyesuaian(){
   if(!hrPenyesuaianList.length){
     listEl.innerHTML = '<p class="empty-note">Belum ada penyesuaian.</p>';
   } else {
-    listEl.innerHTML = hrPenyesuaianList.map((p, idx) => {
+    const ringkas = ringkasSelisihSetoran(hrPenyesuaianList);
+    listEl.innerHTML = (ringkas ? barisRingkasSetoran(ringkas, true) : "") + hrPenyesuaianList.map((p, idx) => {
+      if(String(p.id || "").startsWith("ceksetoran:")) return "";
       const warna = p.tipe === "Tambahan" ? "var(--ok)" : "var(--danger)";
       const tanda = p.tipe === "Tambahan" ? "+" : "-";
       const isUang = p.jenis !== "CupCookies";
