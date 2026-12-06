@@ -517,12 +517,30 @@
 
     <div class="card">
       <label style="margin:0 0 6px;">Pembayaran</label>
-      <div class="paystatus-toggle">
+      <div class="paystatus-toggle tiga">
         <button type="button" class="paystatus-btn active paid" id="procBayarLunas">Lunas</button>
         <button type="button" class="paystatus-btn" id="procBayarDp">DP</button>
         <button type="button" class="paystatus-btn" id="procBayarPelunasan">Pelunasan DP</button>
+        <button type="button" class="paystatus-btn" id="procBayarHutang">Hutang</button>
+        <button type="button" class="paystatus-btn" id="procBayarLunasHutang">Bayar Hutang</button>
       </div>
       <p class="hint-note" id="procBayarHint" style="margin-top:6px;">Pembelian dibayar penuh.</p>
+      <div id="procSumberHutangWrap" style="display:none;">
+        <label for="procSumberHutang">Sumber hutang</label>
+        <input type="text" id="procSumberHutang" placeholder="mis. SPayLater, supplier" autocomplete="off">
+      </div>
+    </div>
+
+    <div class="card" id="procBayarHutangCard" style="display:none;">
+      <p class="form-section-title" style="margin-top:0">Bayar Hutang</p>
+      <label for="procHutangPilih">Pilih hutang yang mau dibayar</label>
+      <select id="procHutangPilih"><option value="">Memuat...</option></select>
+      <div id="procHutangInfo" class="hint-note" style="margin-top:6px;"></div>
+      <label for="procHutangNominal">Nominal Dibayar (IDR)</label>
+      <input type="text" id="procHutangNominal" inputmode="numeric" placeholder="Rp0">
+      <p class="hint-note">Tanggal bayar = Tanggal Pembelian di atas. Baris hutang yang sama jadi Lunas. Tanggal beli tidak berubah. Kalau bayar lebih besar (bunga/biaya), total barang ikut naik.</p>
+      <button class="primary" id="procSimpanBayarHutangBtn" style="margin-top:10px;">Simpan Pembayaran</button>
+      <p class="status" id="procBayarHutangMsg"></p>
     </div>
 
     <div class="card" id="procPelunasanCard" style="display:none;">
@@ -960,7 +978,7 @@
 // ================== KONFIGURASI ==================
 // URL Web App Apps Script YANG SAMA dengan Jeda Rider/Admin (satu backend).
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbys_3TssKzKvycmsQqI8MHg12aqUnFUpuTl8ZACXAyUrK5mnWNsaC1bmbMd1Tt8GhTl/exec";
-const APP_VERSION = "2026-12-05-ringkas-setoran-v42";
+const APP_VERSION = "2026-12-06-hutang-v43";
 document.getElementById("appVersionLabel").textContent = APP_VERSION;
 // ==================================================
 
@@ -1739,7 +1757,7 @@ function renderProcCart(){
     const kategoriLabel = it.subKategori ? `${it.kategoriProduct} - ${it.subKategori}` : it.kategoriProduct;
     return `
       <div class="receipt-line" data-idx="${idx}">
-        <span>${it.statusBayar === "DP" ? '<b style="color:var(--gold)">[DP]</b> ' : ""}${it.namaProduct} — ${it.quantity} ${it.satuanPurchase} (${kategoriLabel})</span>
+        <span>${it.statusBayar === "DP" ? '<b style="color:var(--gold)">[DP]</b> ' : it.statusBayar === "Hutang" ? '<b style="color:var(--danger)">[Hutang]</b> ' : ""}${it.namaProduct} — ${it.quantity} ${it.satuanPurchase} (${kategoriLabel})</span>
         <span class="val">${formatRupiah(it.totalHarga)} <a href="#" class="removeProcItem" style="color:var(--danger); margin-left:8px;">✕</a></span>
       </div>`;
   }).join("");
@@ -1790,7 +1808,8 @@ $("addProcItemBtn").addEventListener("click", () => {
     $("procItemStatusMsg").className = "status err";
     return;
   }
-  procCart.push({ namaProduct, jenisProduct, kategoriProduct, subKategori, totalHarga, quantity, satuanPurchase, konversi, satuanStock, statusBayar: procModeBayar === "DP" ? "DP" : "Lunas" });
+  procCart.push({ namaProduct, jenisProduct, kategoriProduct, subKategori, totalHarga, quantity, satuanPurchase, konversi, satuanStock, statusBayar: procModeBayar === "DP" ? "DP" : procModeBayar === "Hutang" ? "Hutang" : "Lunas",
+    sumberHutang: procModeBayar === "Hutang" ? $("procSumberHutang").value.trim() : "" });
   if(!$("namaProductOptions").innerHTML.includes(`value="${namaProduct}"`)){
     $("namaProductOptions").innerHTML += `<option value="${namaProduct}">`;
   }
@@ -1839,19 +1858,64 @@ function setModeBayar(mode){
   $("procBayarLunas").className = "paystatus-btn" + (mode === "Lunas" ? " active paid" : "");
   $("procBayarDp").className = "paystatus-btn" + (mode === "DP" ? " active order" : "");
   $("procBayarPelunasan").className = "paystatus-btn" + (mode === "Pelunasan" ? " active paid" : "");
+  $("procBayarHutang").className = "paystatus-btn" + (mode === "Hutang" ? " active order" : "");
+  $("procBayarLunasHutang").className = "paystatus-btn" + (mode === "BayarHutang" ? " active paid" : "");
   $("procBayarHint").textContent = mode === "Lunas" ? "Pembelian dibayar penuh."
     : mode === "DP" ? "Isi Total Harga = nominal DP saja, Quantity = jumlah barang yang dipesan. Tersimpan sebagai \"DP - belum lunas\" (masuk Uang Muka, belum jadi biaya/aset)."
+    : mode === "Hutang" ? "Barang sudah diterima, uang belum keluar (mis. SPayLater). Isi Total Harga penuh. Tersimpan sebagai \"Hutang - belum lunas\"."
+    : mode === "BayarHutang" ? "Pilih hutang, lalu isi nominal yang dibayar."
     : "Pilih barang yang sudah di-DP, lalu isi nominal pelunasannya.";
-  const pel = mode === "Pelunasan";
+  const pel = mode === "Pelunasan", bh = mode === "BayarHutang", tanpaItem = pel || bh;
   $("procPelunasanCard").style.display = pel ? "" : "none";
-  $("procItemCard").style.display = pel ? "none" : "";
-  $("procCartReceipt").style.display = pel ? "none" : "";
-  $("submitProcurementBtn").style.display = pel ? "none" : "";
+  $("procBayarHutangCard").style.display = bh ? "" : "none";
+  $("procSumberHutangWrap").style.display = mode === "Hutang" ? "" : "none";
+  $("procItemCard").style.display = tanpaItem ? "none" : "";
+  $("procCartReceipt").style.display = tanpaItem ? "none" : "";
+  $("submitProcurementBtn").style.display = tanpaItem ? "none" : "";
   if(pel) muatDpTerbuka();
+  if(bh) muatHutangTerbuka();
 }
 $("procBayarLunas").addEventListener("click", () => setModeBayar("Lunas"));
 $("procBayarDp").addEventListener("click", () => setModeBayar("DP"));
 $("procBayarPelunasan").addEventListener("click", () => setModeBayar("Pelunasan"));
+$("procBayarHutang").addEventListener("click", () => setModeBayar("Hutang"));
+$("procBayarLunasHutang").addEventListener("click", () => setModeBayar("BayarHutang"));
+let hutangTerbukaCache = [];
+attachRupiahInput($("procHutangNominal"));
+async function muatHutangTerbuka(){
+  $("procHutangPilih").innerHTML = '<option value="">Memuat...</option>';
+  try{
+    const d = await apiGet({ action: "getHutangTerbuka" });
+    hutangTerbukaCache = d.hutang || [];
+    $("procHutangPilih").innerHTML = hutangTerbukaCache.length
+      ? '<option value="">— Pilih hutang —</option>' + hutangTerbukaCache.map(x => `<option value="${escHtml(x.id)}">${escHtml(x.nama)} · ${formatRupiah(x.total)} (${escHtml(x.tanggal)})</option>`).join("")
+      : '<option value="">Tidak ada hutang yang belum dibayar</option>';
+    $("procHutangInfo").textContent = "";
+  }catch(e){
+    $("procHutangPilih").innerHTML = '<option value="">Gagal memuat</option>';
+    $("procHutangInfo").textContent = /unknown|tidak dikenal|action/i.test(e.message) ? "Server belum diperbarui (Kode.gs)." : e.message;
+  }
+}
+$("procHutangPilih").addEventListener("change", () => {
+  const x = hutangTerbukaCache.find(d => d.id === $("procHutangPilih").value);
+  $("procHutangInfo").textContent = x ? `${x.jenis} · ${x.kategori} · ${x.quantity} ${x.satuanPurchase || ""} · ${x.catatan || x.status}` : "";
+  if(x) $("procHutangNominal").value = formatRupiah(x.total);
+});
+$("procSimpanBayarHutangBtn").addEventListener("click", async () => {
+  const id = $("procHutangPilih").value, nominal = parseRupiahInput($("procHutangNominal")), tanggal = $("procTanggal").value;
+  const msg = $("procBayarHutangMsg");
+  if(!id || !(nominal > 0) || !tanggal){ msg.textContent = "Pilih hutang, isi nominal & Tanggal Pembelian (= tanggal bayar)."; msg.className = "status err"; return; }
+  const x = hutangTerbukaCache.find(d => d.id === id);
+  if(!confirm(`Bayar hutang "${x ? x.nama : ""}"?\nDibayar ${formatRupiah(nominal)}, tanggal ${tanggal}.`)) return;
+  $("procSimpanBayarHutangBtn").disabled = true;
+  try{
+    const r = await apiPost({ action: "lunasiHutang", id, tanggal, nominal });
+    msg.textContent = "Lunas ✓ " + r.keterangan; msg.className = "status ok";
+    $("procHutangNominal").value = "";
+    await muatHutangTerbuka();
+  }catch(e){ msg.textContent = "Gagal: " + e.message; msg.className = "status err"; }
+  finally{ $("procSimpanBayarHutangBtn").disabled = false; }
+});
 async function muatDpTerbuka(){
   $("procDpPilih").innerHTML = '<option value="">Memuat...</option>';
   try{
