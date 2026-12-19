@@ -981,7 +981,7 @@
 // ================== KONFIGURASI ==================
 // URL Web App Apps Script YANG SAMA dengan Jeda Rider/Admin (satu backend).
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbys_3TssKzKvycmsQqI8MHg12aqUnFUpuTl8ZACXAyUrK5mnWNsaC1bmbMd1Tt8GhTl/exec";
-const APP_VERSION = "2026-12-19-share-nota-v44";
+const APP_VERSION = "2026-12-19-invoice-qris-v45";
 document.getElementById("appVersionLabel").textContent = APP_VERSION;
 // ==================================================
 
@@ -1493,11 +1493,24 @@ async function buatGambarNota(){
   cap.style.cssText = `margin-top:12px; text-align:center; font-weight:800; font-size:15px; letter-spacing:.08em; padding:7px; border-radius:8px; border:2px solid ${lunas || gratis ? "#2E7D32" : "#B4432E"}; color:${lunas || gratis ? "#2E7D32" : "#B4432E"};`;
   cap.textContent = gratis ? "GRATIS" : lunas ? "LUNAS" : "BELUM DIBAYAR";
   nota.appendChild(cap);
+  if(!lunas && !gratis){
+    // Belum lunas: jadi INVOICE + QRIS untuk bayar
+    const judul = nota.querySelector(".receipt-header h2"); if(judul) judul.textContent = "Invoice";
+    const qr = document.createElement("div");
+    qr.style.cssText = "margin-top:12px; text-align:center; border:1px solid #e5e5e5; border-radius:12px; padding:12px 10px 10px; background:#fff;";
+    qr.innerHTML = `<div style="font-size:13px; font-weight:700; color:#333;">Bayar dengan QRIS</div>
+      <img src="qris-jeda.png" alt="QRIS" style="width:210px; height:210px; display:block; margin:8px auto 6px; image-rendering:pixelated;">
+      <div style="font-size:13.5px; font-weight:800; letter-spacing:.02em; color:#111;">JEDA COCONUT AND COOKIES</div>
+      <div style="font-size:11.5px; color:#555;">NMID: ID1026562792345</div>
+      <div style="font-size:12px; color:#555; margin-top:6px;">Scan pakai m-banking / e-wallet apa saja,<br>masukkan nominal <b>${$("invoiceGrandTotal").textContent}</b></div>`;
+    nota.appendChild(qr);
+  }
   const kaki = document.createElement("div");
   kaki.style.cssText = "margin-top:12px; text-align:center; font-size:12px; color:#6b6b6b; line-height:1.5;";
   kaki.innerHTML = "Terima kasih sudah belanja di <b>Jeda.co</b> 🥥☕<br>IG/Threads @minum.jeda · TikTok @jeda.co";
   nota.appendChild(kaki);
   wrap.appendChild(nota); document.body.appendChild(wrap);
+  await Promise.all([...wrap.querySelectorAll("img")].map(im => im.complete ? 0 : new Promise(r => { im.onload = im.onerror = r; })));
   try{
     const canvas = await html2canvas(wrap, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
     return await new Promise(r => canvas.toBlob(r, "image/png"));
@@ -1508,7 +1521,9 @@ function teksNota(){
   const st = invoiceStatus || {};
   const total = $("invoiceGrandTotal").textContent;
   const sapa = d.customer ? `Halo ${d.customer} 👋` : "Halo 👋";
-  const bayar = st.bayar === "Sudah Dibayar" ? "sudah lunas, terima kasih 🙏" : st.bayar === "Gratis" ? "gratis dari kami 🎁" : `belum dibayar, total ${total}.`;
+  if(st.bayar !== "Sudah Dibayar" && st.bayar !== "Gratis")
+    return `${sapa}\nBerikut invoice pembelian di Jeda.co, total ${total}.\nPembayaran bisa lewat QRIS di gambar (JEDA COCONUT AND COOKIES). Mohon kirim bukti bayar ke chat ini ya. Terima kasih 🙏`;
+  const bayar = st.bayar === "Sudah Dibayar" ? "sudah lunas, terima kasih 🙏" : "gratis dari kami 🎁";
   return `${sapa}\nBerikut nota pembelian di Jeda.co (total ${total}). Status: ${bayar}`;
 }
 $("shareNotaBtn").addEventListener("click", async () => {
