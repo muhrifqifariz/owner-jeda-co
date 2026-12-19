@@ -415,6 +415,7 @@
 
     <button class="primary" id="submitPenjualanBtn">Catat Transaksi</button>
     <p class="status" id="penjualanStatusMsg"></p>
+    <button class="secondary" id="lihatNotaBaruBtn" style="display:none;">📤 Lihat & Kirim Nota ke Customer</button>
   </section>
 
   <!-- ===================== BELUM DIBAYAR ===================== -->
@@ -470,7 +471,7 @@
   <section class="screen" id="invoiceScreen">
     <button class="back-link" id="backToInquiryBtn">← Kembali ke Inquiry</button>
 
-    <div class="receipt">
+    <div class="receipt" id="invoiceReceipt">
       <div class="receipt-header">
         <div>
           <h2 style="margin-bottom:2px;">Nota Penjualan</h2>
@@ -504,6 +505,8 @@
       <p class="status-sub" id="invGratisNote" style="display:none; color:#6D28D9;">🎁 Transaksi gratis — status bayar hanya bisa diubah lewat Edit</p>
     </div>
 
+    <button class="primary" id="shareNotaBtn" style="background:#25D366;">📤 Kirim Nota ke WhatsApp</button>
+    <p class="status" id="shareNotaMsg"></p>
     <button class="secondary" id="editInvoiceBtn" style="display:none;">Edit Transaksi Ini</button>
     <p class="status" id="invoiceStatusMsg"></p>
   </section>
@@ -978,7 +981,7 @@
 // ================== KONFIGURASI ==================
 // URL Web App Apps Script YANG SAMA dengan Jeda Rider/Admin (satu backend).
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbys_3TssKzKvycmsQqI8MHg12aqUnFUpuTl8ZACXAyUrK5mnWNsaC1bmbMd1Tt8GhTl/exec";
-const APP_VERSION = "2026-12-06-hutang-v43";
+const APP_VERSION = "2026-12-19-share-nota-v44";
 document.getElementById("appVersionLabel").textContent = APP_VERSION;
 // ==================================================
 
@@ -1413,7 +1416,7 @@ async function openInvoice(transaksiId){
       $("invoiceKeteranganLine").style.display = "none";
     }
 
-    invoiceStatus = normStatus(detail.statusBayar, detail.statusProduk);
+    invoiceStatus = normStatus(detail.statusBayar, detail.statusProduk); notaDetail = detail; $("shareNotaMsg").textContent = "";
     setInvoiceStatusButtons();
     $("editInvoiceBtn").style.display = "block";
     $("invoiceStatusMsg").textContent = "";
@@ -1465,6 +1468,74 @@ $("invProdBelum").addEventListener("click", () => changeInvoiceStatus({ produk: 
 $("invProdSudah").addEventListener("click", () => changeInvoiceStatus({ produk: "Sudah Diterima" }));
 $("editInvoiceBtn").addEventListener("click", () => enterEditMode(currentInvoiceId));
 let invoiceAsal = "belumDibayarScreen";
+
+// ---------- Kirim nota (gambar) ke WhatsApp ----------
+let notaDetail = null;
+function muatHtml2canvas(){
+  if(window.html2canvas) return Promise.resolve();
+  return new Promise((ok, gagal) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+    sc.onload = ok; sc.onerror = () => gagal(new Error("tidak bisa memuat pembuat gambar (cek internet)"));
+    document.head.appendChild(sc);
+  });
+}
+async function buatGambarNota(){
+  await muatHtml2canvas();
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "position:fixed; left:-10000px; top:0; width:380px; background:#fff; padding:14px; font-family:inherit;";
+  const nota = $("invoiceReceipt").cloneNode(true);
+  nota.removeAttribute("id"); nota.querySelectorAll("[id]").forEach(el => el.removeAttribute("id"));
+  nota.style.margin = "0"; nota.style.background = "#fff";
+  const st = invoiceStatus || {};
+  const lunas = st.bayar === "Sudah Dibayar", gratis = st.bayar === "Gratis";
+  const cap = document.createElement("div");
+  cap.style.cssText = `margin-top:12px; text-align:center; font-weight:800; font-size:15px; letter-spacing:.08em; padding:7px; border-radius:8px; border:2px solid ${lunas || gratis ? "#2E7D32" : "#B4432E"}; color:${lunas || gratis ? "#2E7D32" : "#B4432E"};`;
+  cap.textContent = gratis ? "GRATIS" : lunas ? "LUNAS" : "BELUM DIBAYAR";
+  nota.appendChild(cap);
+  const kaki = document.createElement("div");
+  kaki.style.cssText = "margin-top:12px; text-align:center; font-size:12px; color:#6b6b6b; line-height:1.5;";
+  kaki.innerHTML = "Terima kasih sudah belanja di <b>Jeda.co</b> 🥥☕<br>IG/Threads @minum.jeda · TikTok @jeda.co";
+  nota.appendChild(kaki);
+  wrap.appendChild(nota); document.body.appendChild(wrap);
+  try{
+    const canvas = await html2canvas(wrap, { scale: 2, backgroundColor: "#ffffff", useCORS: true, logging: false });
+    return await new Promise(r => canvas.toBlob(r, "image/png"));
+  } finally { wrap.remove(); }
+}
+function teksNota(){
+  const d = notaDetail || {};
+  const st = invoiceStatus || {};
+  const total = $("invoiceGrandTotal").textContent;
+  const sapa = d.customer ? `Halo ${d.customer} 👋` : "Halo 👋";
+  const bayar = st.bayar === "Sudah Dibayar" ? "sudah lunas, terima kasih 🙏" : st.bayar === "Gratis" ? "gratis dari kami 🎁" : `belum dibayar, total ${total}.`;
+  return `${sapa}\nBerikut nota pembelian di Jeda.co (total ${total}). Status: ${bayar}`;
+}
+$("shareNotaBtn").addEventListener("click", async () => {
+  const btn = $("shareNotaBtn"), msg = $("shareNotaMsg");
+  btn.disabled = true; msg.textContent = "Membuat gambar nota..."; msg.className = "status";
+  try{
+    const blob = await buatGambarNota();
+    const nama = "Nota-Jeda-" + String((notaDetail && notaDetail.customer) || "customer").replace(/[^a-z0-9]+/gi, "-") + ".png";
+    const file = new File([blob], nama, { type: "image/png" });
+    if(navigator.canShare && navigator.canShare({ files: [file] })){
+      // HP: buka menu Bagikan -> pilih WhatsApp -> pilih kontak customer
+      await navigator.share({ files: [file], text: teksNota() });
+      msg.textContent = "";
+    } else {
+      // Laptop / browser lama: unduh gambar, lalu buka WhatsApp dengan teksnya
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = nama; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      window.open("https://wa.me/?text=" + encodeURIComponent(teksNota()), "_blank");
+      msg.textContent = "Gambar nota sudah diunduh. Lampirkan gambarnya di chat WhatsApp customer.";
+      msg.className = "status ok";
+    }
+  }catch(e){
+    if(e && e.name === "AbortError"){ msg.textContent = ""; }
+    else { msg.textContent = "Gagal: " + e.message; msg.className = "status err"; }
+  }finally{ btn.disabled = false; }
+});
 $("backToInquiryBtn").addEventListener("click", () => {
   if(invoiceAsal === "outstandingScreen"){ showScreen("outstandingScreen"); loadOutstanding(); return; }
   showScreen("belumDibayarScreen");
@@ -1578,6 +1649,11 @@ $("submitPenjualanBtn").addEventListener("click", async () => {
       $("penjualanStatusMsg").textContent = `Transaksi tersimpan ✓ (Total ${formatRupiah(result.grandTotal)})`;
     }
     $("penjualanStatusMsg").className = "status ok";
+    if(result && result.transaksiId){
+      const idBaru = result.transaksiId;
+      $("lihatNotaBaruBtn").style.display = "";
+      $("lihatNotaBaruBtn").onclick = () => { $("lihatNotaBaruBtn").style.display = "none"; openInvoice(idBaru); };
+    }
     if(customer && !$("customerOptions").innerHTML.includes(`value="${customer}"`)){
       $("customerOptions").innerHTML += `<option value="${customer}">`;
     }
