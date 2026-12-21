@@ -981,7 +981,7 @@
 // ================== KONFIGURASI ==================
 // URL Web App Apps Script YANG SAMA dengan Jeda Rider/Admin (satu backend).
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbys_3TssKzKvycmsQqI8MHg12aqUnFUpuTl8ZACXAyUrK5mnWNsaC1bmbMd1Tt8GhTl/exec";
-const APP_VERSION = "2026-12-19-nota-canvas-v46";
+const APP_VERSION = "2026-12-21-gaji-bulanan-v47";
 document.getElementById("appVersionLabel").textContent = APP_VERSION;
 // ==================================================
 
@@ -2323,11 +2323,14 @@ function renderSlipGaji(g){
   const liburSakitNote = g.jumlahLiburSakitTidakDibayar > 0
     ? `${g.jumlahLiburSakitDibayar} dibayar, ${g.jumlahLiburSakitTidakDibayar} lewat kuota (tidak dibayar)`
     : `${g.jumlahLiburSakitDibayar} dibayar (dari kuota 4)`;
-  const insentifPlusBonusHarian = g.totalOperasional + g.totalKomisi;
+  // Hari dgn setting "Bulanan": insentif & komisi belum diterima -> dibayar akhir bulan
+  const opsBulanan = Number(g.operasionalBulanan) || 0, komBulanan = Number(g.komisiBulanan) || 0;
+  const opsHarian = g.totalOperasional - opsBulanan, komHarian = g.totalKomisi - komBulanan;
+  const insentifPlusBonusHarian = opsHarian + komHarian;
   const penyesuaianUang = hrPenyesuaianList.filter(p => p.jenis !== "CupCookies");
   const penyesuaianCupCookies = hrPenyesuaianList.filter(p => p.jenis === "CupCookies");
   const totalPenyesuaian = penyesuaianUang.reduce((sum, p) => sum + (p.tipe === "Tambahan" ? p.jumlah : -p.jumlah), 0);
-  const dibayarBulanan = g.gajiDasar + g.bonusBulanan + totalPenyesuaian;
+  const dibayarBulanan = g.gajiDasar + g.bonusBulanan + totalPenyesuaian + opsBulanan + komBulanan;
   const ringkasSetoran = ringkasSelisihSetoran(penyesuaianUang);
   const penyesuaianLinesHtml = (ringkasSetoran ? barisRingkasSetoran(ringkasSetoran, false) : "") +
     penyesuaianUang.filter(p => !String(p.id || "").startsWith("ceksetoran:")).map(p => {
@@ -2361,12 +2364,14 @@ function renderSlipGaji(g){
     ${cupCookiesLinesHtml}
     <div class="receipt-line"><span>Total Cup + Cookies Terjual</span><span class="val">${g.totalCupCookies}</span></div>
     <div class="receipt-line"><span>Bonus Bulanan (${g.bonusTierLabel})</span><span class="val">${formatRupiah(g.bonusBulanan)}</span></div>
+    ${opsBulanan ? `<div class="receipt-line"><span>Insentif Harian (dikumpulkan)</span><span class="val">${formatRupiah(opsBulanan)}</span></div>` : ""}
+    ${komBulanan ? `<div class="receipt-line"><span>Bonus Harian / Komisi (dikumpulkan)</span><span class="val">${formatRupiah(komBulanan)}</span></div>` : ""}
     ${penyesuaianLinesHtml}
     <div class="receipt-line subtotal"><span>Dibayar Bulanan</span><span class="val">${formatRupiah(dibayarBulanan)}</span></div>
 
     <p style="font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-soft); margin:14px 0 4px;">Sudah Diterima Harian (info saja)</p>
-    <div class="receipt-line"><span>Total Insentif Harian</span><span class="val">${formatRupiah(g.totalOperasional)}</span></div>
-    <div class="receipt-line"><span>Total Bonus Harian (Komisi)</span><span class="val">${formatRupiah(g.totalKomisi)}</span></div>
+    <div class="receipt-line"><span>Total Insentif Harian</span><span class="val">${formatRupiah(opsHarian)}</span></div>
+    <div class="receipt-line"><span>Total Bonus Harian (Komisi)</span><span class="val">${formatRupiah(komHarian)}</span></div>
     <div class="receipt-line subtotal"><span>Insentif Harian + Bonus Harian</span><span class="val">${formatRupiah(insentifPlusBonusHarian)}</span></div>
 
     <div class="receipt-line total"><span>Total Gaji Periode Ini</span><span class="val">${formatRupiah(g.totalGaji + totalPenyesuaian)}</span></div>
