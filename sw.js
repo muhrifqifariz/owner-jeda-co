@@ -1,5 +1,5 @@
-const CACHE_NAME = "jeda-owner-v66";
-const ASSETS = ["./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png", "./logo-header.png", "./qris-jeda.png"];
+const CACHE_NAME = "jeda-owner-v67";
+const ASSETS = ["./index.html", "./manifest.json", "./icon-j-192.png", "./icon-opening-512.png", "./logo-j.png", "./logo-opening.png", "./qris-jeda.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
