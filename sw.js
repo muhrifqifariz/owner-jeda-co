@@ -1,36 +1,37 @@
-const CACHE_NAME = "jeda-owner-v68";
+const CACHE_NAME = "jeda-owner-v69";
 const ASSETS = ["./index.html", "./manifest.json", "./icon-j-192.png", "./icon-buka-512.png", "./logo-j.png", "./logo-buka.png", "./qris-jeda.png"];
 
+// Pasang versi baru: semua file diambil langsung dari server, bukan simpanan browser.
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(ASSETS.map((u) => new Request(u, { cache: "reload" }))))
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
-
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    )
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
-// NETWORK-FIRST: selalu coba ambil versi terbaru dulu dari server (online),
-// baru fallback ke cache kalau offline/gagal. Sebelumnya cache-first bikin
-// app kadang jalan pakai versi LAMA sampai user refresh manual -- sekarang
-// versi terbaru langsung kepakai begitu online, cache cuma jaring pengaman
-// offline.
+// NETWORK-FIRST: file aplikasi SELALU dicek ke server ("no-cache"), jadi update
+// langsung terpakai. Simpanan di HP hanya cadangan saat offline.
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url), milikApp = url.origin === self.location.origin;
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-        return response;
+    (milikApp ? fetch(req.url, { cache: "no-cache", credentials: "same-origin" }) : fetch(req))
+      .then((res) => {
+        if (res && (res.ok || res.type === "opaque")) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
+        }
+        return res;
       })
-      .catch(() => caches.match(event.request))
+      .catch(() => caches.match(req, { ignoreSearch: milikApp }).then((r) => r || (req.mode === "navigate" ? caches.match("./index.html") : Response.error())))
   );
 });

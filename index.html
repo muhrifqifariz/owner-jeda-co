@@ -987,7 +987,7 @@
 // ================== KONFIGURASI ==================
 // URL Web App Apps Script YANG SAMA dengan Jeda Rider/Admin (satu backend).
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbys_3TssKzKvycmsQqI8MHg12aqUnFUpuTl8ZACXAyUrK5mnWNsaC1bmbMd1Tt8GhTl/exec";
-const APP_VERSION = "2026-12-26-opening-warna-v49";
+const APP_VERSION = "2026-12-26-auto-update-v50";
 document.getElementById("appVersionLabel").textContent = APP_VERSION;
 // ==================================================
 
@@ -4260,17 +4260,29 @@ async function muatDaftarKaryawanUntukGaji(){
 }
 muatDaftarKaryawanUntukGaji();
 loadOwnerInit();
-if("serviceWorker" in navigator){
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js").catch(()=>{});
-  });
-  // Auto-reload SEKALI saat service worker baru ambil alih (abis update) --
-  // sebelumnya user harus refresh manual dulu baru dapet versi terbaru.
-  let swSudahReload = false;
+// ---------- Update otomatis (sama di semua aplikasi Jeda) ----------
+// Cek versi baru saat app dibuka, saat kembali dari background, dan tiap 10 menit.
+// Kalau sedang ada isian yang diketik, app TIDAK dimuat ulang sendiri: muncul tombol "Perbarui".
+if("serviceWorker" in navigator && location.protocol !== "file:"){
+  let swReg = null, adaIsian = false, sudahReload = false;
+  const pernahAktif = !!navigator.serviceWorker.controller;
+  const cekUpdateApp = () => { if(swReg) swReg.update().catch(() => {}); };
+  const muatUlangApp = () => { if(sudahReload) return; sudahReload = true; window.location.reload(); };
+  document.addEventListener("input", e => { if(/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== "password") adaIsian = true; }, true);
+  document.addEventListener("click", e => { const b = e.target.closest("button"); if(b && /^[+\u2212\u2013-]$/.test(b.textContent.trim())) adaIsian = true; }, true);
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => { swReg = r; cekUpdateApp(); }).catch(() => {});
+  document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible") cekUpdateApp(); });
+  window.addEventListener("online", cekUpdateApp);
+  setInterval(cekUpdateApp, 10 * 60 * 1000);
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if(swSudahReload) return;
-    swSudahReload = true;
-    window.location.reload();
+    if(!pernahAktif || sudahReload) return; // pemasangan pertama: tidak perlu muat ulang
+    if(!adaIsian) return muatUlangApp();
+    if(document.getElementById("updateBar")) return;
+    const bar = document.createElement("div"); bar.id = "updateBar"; bar.setAttribute("role", "status");
+    bar.style.cssText = "position:fixed; left:12px; right:12px; bottom:12px; z-index:9999; max-width:460px; margin:0 auto; background:#22261F; color:#fff; border-radius:14px; padding:12px 14px; display:flex; align-items:center; gap:12px; font-size:14px; line-height:1.35; box-shadow:0 6px 20px rgba(0,0,0,.25);";
+    bar.innerHTML = '<span style="flex:1">Ada versi baru. Simpan dulu isian Anda, lalu perbarui.</span><button type="button" style="border:none; border-radius:10px; padding:11px 14px; background:#fff; color:#22261F; font-weight:700; font-size:14px; width:auto; margin:0;">Perbarui</button>';
+    bar.querySelector("button").addEventListener("click", muatUlangApp);
+    document.body.appendChild(bar);
   });
 }
 </script>
