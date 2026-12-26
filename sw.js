@@ -1,4 +1,4 @@
-const CACHE_NAME = "jeda-owner-v70";
+const CACHE_NAME = "jeda-owner-v71";
 const ASSETS = ["./index.html", "./manifest.json", "./icon-j-192.png", "./icon-buka-512.png", "./logo-j.png", "./qris-jeda.png"];
 
 // Pasang versi baru: semua file diambil langsung dari server, bukan simpanan browser.

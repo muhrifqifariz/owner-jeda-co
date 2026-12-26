@@ -999,7 +999,7 @@
 // ================== KONFIGURASI ==================
 // URL Web App Apps Script YANG SAMA dengan Jeda Rider/Admin (satu backend).
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbys_3TssKzKvycmsQqI8MHg12aqUnFUpuTl8ZACXAyUrK5mnWNsaC1bmbMd1Tt8GhTl/exec";
-const APP_VERSION = "2026-12-26-opening-v51";
+const APP_VERSION = "2026-12-26-sosmed-v52";
 document.getElementById("appVersionLabel").textContent = APP_VERSION;
 // ==================================================
 
@@ -1562,7 +1562,7 @@ async function buatGambarNota(){
     y += 354;
   }
   y += 24; tengah("Terima kasih sudah belanja di Jeda.co 🥥☕", y, `13px ${FONT}`, SOFT);
-  y += 20; tengah("IG/Threads @minum.jeda · TikTok @jeda.co", y, `13px ${FONT}`, SOFT);
+  y += 20; tengah("Instagram, Threads & TikTok: @kopikelapa.jeda", y, `13px ${FONT}`, SOFT);
   const tinggi = Math.ceil(y + P + 4);
   const out = document.createElement("canvas"); out.width = W * S; out.height = tinggi * S;
   const o = out.getContext("2d"); o.drawImage(cv, 0, 0);
